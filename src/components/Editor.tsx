@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useApp } from "../context/AppContext";
+import type { TextReference } from "../types";
 import { Textarea } from "./ui/textarea";
 import { Button } from "./ui/button";
 import { Save, Check, Loader2 } from "lucide-react";
@@ -7,10 +8,10 @@ import { saveFileDialog } from "../api";
 import { TextSelection } from "./TextSelection";
 
 export function Editor() {
-  const { currentFile, updateCurrentFileContent, saveCurrentFile, sendMessage, currentSession } = useApp();
-  const [selectedTextForChat, setSelectedTextForChat] = useState<string | null>(null);
+  const { currentFile, updateCurrentFileContent, saveCurrentFile, addTextReference } = useApp();
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const saveTimeoutRef = useRef<number | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Auto-save with 1 second debounce
   useEffect(() => {
@@ -80,19 +81,50 @@ export function Editor() {
     }
   };
 
-  const handleAddToChat = async (text: string) => {
-    if (!currentSession) return;
+  const handleAddToChat = (text: string) => {
+    if (!currentFile) return;
 
-    // For short text (<10 words), insert directly into chat
-    const wordCount = text.split(/\s+/).length;
-
-    if (wordCount < 10) {
-      // Store selected text to be added to chat input
-      setSelectedTextForChat(text);
-    } else {
-      // For long text, send as a message with context
-      await sendMessage(`Here's a selection from the file:\n\n${text}`, []);
+    // Get the textarea element to access selection positions
+    const textarea = textareaRef.current;
+    if (!textarea) {
+      console.warn('Textarea ref not available');
+      return;
     }
+
+    const content = currentFile.content;
+    const selectionStart = textarea.selectionStart;
+    const selectionEnd = textarea.selectionEnd;
+
+    // Calculate line numbers (1-indexed)
+    // Count newlines from start to selection positions
+    const beforeStart = content.substring(0, selectionStart);
+    const beforeEnd = content.substring(0, selectionEnd);
+
+    const lineStart = (beforeStart.match(/\n/g) || []).length + 1;
+    const lineEnd = (beforeEnd.match(/\n/g) || []).length + 1;
+
+    // Create preview (first 50 chars)
+    const preview = text.length > 50 ? text.substring(0, 47) + "..." : text;
+
+    // Get file name for display
+    const fileName = currentFile.path
+      ? currentFile.path.split("/").pop() || "untitled"
+      : `Untitled ${currentFile.id.slice(0, 6)}`;
+
+    // Create text reference
+    const reference: TextReference = {
+      file_id: currentFile.id,
+      file_name: fileName,
+      line_start: lineStart,
+      line_end: lineEnd,
+      preview: preview,
+    };
+
+    // Add reference to context
+    addTextReference(reference);
+
+    // Clear selection
+    window.getSelection()?.removeAllRanges();
   };
 
   if (!currentFile) {
@@ -139,6 +171,7 @@ export function Editor() {
       </div>
       <div className="flex-1 overflow-hidden">
         <Textarea
+          ref={textareaRef}
           value={currentFile.content}
           onChange={(e) => updateCurrentFileContent(e.target.value)}
           className="h-full w-full resize-none border-0 rounded-none focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm text-foreground"
@@ -146,16 +179,6 @@ export function Editor() {
         />
       </div>
       <TextSelection onAddToChat={handleAddToChat} />
-
-      {selectedTextForChat && (
-        <div className="absolute bottom-4 right-4 bg-accent border rounded-md p-3 shadow-lg max-w-xs">
-          <div className="text-xs text-muted-foreground mb-2">Selected text copied. Paste in chat input.</div>
-          <div className="text-sm mb-2 max-h-20 overflow-auto">{selectedTextForChat}</div>
-          <Button size="sm" variant="ghost" onClick={() => setSelectedTextForChat(null)}>
-            Dismiss
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
