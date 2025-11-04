@@ -1,6 +1,6 @@
 import { Message } from "../types";
 import { Button } from "./ui/button";
-import { Copy, GitBranch } from "lucide-react";
+import { Copy, GitBranch, FileText } from "lucide-react";
 import { useApp } from "../context/AppContext";
 
 interface MessageItemProps {
@@ -8,7 +8,7 @@ interface MessageItemProps {
 }
 
 export function MessageItem({ message }: MessageItemProps) {
-  const { createBranch } = useApp();
+  const { createBranch, files } = useApp();
 
   const formatTime = (timestamp: number) => {
     return new Date(timestamp).toLocaleTimeString();
@@ -79,14 +79,33 @@ export function MessageItem({ message }: MessageItemProps) {
       </div>
 
       {message.file_references.length > 0 && (
-        <div className="mt-2 text-xs text-muted-foreground">
-          <div className="font-semibold mb-1">File References:</div>
-          {message.file_references.map((ref, idx) => (
-            <div key={idx}>
-              {ref.operation === "read" ? "Read" : "Wrote"} file {ref.file_id.slice(0, 8)}
-              {ref.line_start !== null && ` (lines ${ref.line_start}-${ref.line_end})`}
-            </div>
-          ))}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {message.file_references.map((ref, idx) => {
+            const file = files.find(f => f.id === ref.file_id);
+            const fileName = file?.path
+              ? file.path.split("/").pop()
+              : `Untitled ${ref.file_id.slice(0, 6)}`;
+
+            return (
+              <div
+                key={idx}
+                className="flex items-center gap-1.5 bg-muted/50 border rounded-md px-2 py-1 text-xs"
+              >
+                <FileText className="h-3 w-3 text-muted-foreground" />
+                <span className="font-medium">{fileName}</span>
+                {ref.line_start !== null && ref.line_end !== null && (
+                  <>
+                    <span className="text-muted-foreground">:</span>
+                    <span className="text-muted-foreground">
+                      {ref.line_start === ref.line_end
+                        ? ref.line_start
+                        : `${ref.line_start}-${ref.line_end}`}
+                    </span>
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

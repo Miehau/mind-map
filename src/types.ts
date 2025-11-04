@@ -25,6 +25,14 @@ export interface FileReference {
   line_end: number | null;       // For text selections
 }
 
+export interface TextReference {
+  file_id: string;               // Referenced file ID
+  file_name: string;             // File name for display
+  line_start: number;            // Starting line number (1-indexed)
+  line_end: number;              // Ending line number (1-indexed)
+  preview: string;               // Short preview of selected text
+}
+
 export interface Message {
   id: string;                    // UUID
   branch_id: string;             // Parent branch

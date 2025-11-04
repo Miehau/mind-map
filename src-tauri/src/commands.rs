@@ -367,6 +367,39 @@ pub async fn send_message(
                 .map(|p| p.to_string_lossy().to_string())
         });
 
+    // Expand file references with line ranges
+    let mut expanded_content = String::new();
+    if !file_references.is_empty() {
+        for file_ref in &file_references {
+            // Only expand references with line ranges
+            if let (Some(line_start), Some(line_end)) = (file_ref.line_start, file_ref.line_end) {
+                // Find the file
+                if let Some(file) = files.iter().find(|f| f.id == file_ref.file_id) {
+                    // Extract the specified lines
+                    let lines: Vec<&str> = file.content.lines().collect();
+                    let start_idx = (line_start as usize).saturating_sub(1);
+                    let end_idx = (line_end as usize).min(lines.len());
+
+                    if start_idx < lines.len() {
+                        let selected_lines = &lines[start_idx..end_idx];
+                        let file_name = file.path.as_ref()
+                            .and_then(|p| std::path::Path::new(p).file_name())
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("untitled");
+
+                        // Format the reference
+                        expanded_content.push_str(&format!(
+                            "\n[Reference: {} lines {}-{}]\n",
+                            file_name, line_start, line_end
+                        ));
+                        expanded_content.push_str(&selected_lines.join("\n"));
+                        expanded_content.push_str("\n\n");
+                    }
+                }
+            }
+        }
+    }
+
     // Build conversation history from all messages in this branch
     let all_messages = state
         .storage
@@ -383,7 +416,10 @@ pub async fn send_message(
         // Skip assistant messages in the history sent to CLI
         // Claude CLI will generate the assistant response
     }
-    // Add the current user message
+    // Add expanded references and the current user message
+    if !expanded_content.is_empty() {
+        conversation_history.push_str(&expanded_content);
+    }
     conversation_history.push_str(&content);
 
     // Spawn CLI interaction

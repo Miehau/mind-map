@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import type { Session, File, Message, Branch, ConversationTree } from "../types";
+import type { Session, File, Message, Branch, ConversationTree, TextReference, FileReference } from "../types";
 import * as api from "../api";
 import { toast } from "sonner";
 
@@ -13,6 +13,7 @@ interface AppContextType {
   messages: Message[];
   conversationTree: ConversationTree | null;
   isGenerating: boolean;
+  pendingReferences: TextReference[];
 
   // Session actions
   loadSessions: () => Promise<void>;
@@ -33,6 +34,11 @@ interface AppContextType {
   sendMessage: (content: string, fileReferences: any[]) => Promise<void>;
   retryMessage: () => Promise<void>;
   stopGeneration: () => Promise<void>;
+
+  // Reference actions
+  addTextReference: (reference: TextReference) => void;
+  removeTextReference: (index: number) => void;
+  clearTextReferences: () => void;
 
   // Branch actions
   loadConversationTree: () => Promise<void>;
@@ -56,6 +62,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [conversationTree, setConversationTree] = useState<ConversationTree | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingReferences, setPendingReferences] = useState<TextReference[]>([]);
 
   // Load sessions on mount
   useEffect(() => {
@@ -459,15 +466,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!currentSession || !currentBranch) return;
       try {
         console.log('[Frontend] Sending message...', { content, sessionId: currentSession.id, branchId: currentBranch.id });
+
+        // Convert pending TextReferences to FileReferences
+        const referencesFromPending: FileReference[] = pendingReferences.map(ref => ({
+          file_id: ref.file_id,
+          operation: "read" as const,
+          line_start: ref.line_start,
+          line_end: ref.line_end,
+        }));
+
+        // Combine with any additional file references
+        const allReferences = [...referencesFromPending, ...fileReferences];
+
         setIsGenerating(true);
         const userMessage = await api.sendMessage(
           currentSession.id,
           currentBranch.id,
           content,
-          fileReferences
+          allReferences
         );
         console.log('[Frontend] User message sent:', userMessage);
         setMessages((prev) => [...prev, userMessage]);
+
+        // Clear pending references after successful send
+        setPendingReferences([]);
+
         console.log('[Frontend] Waiting for AI response...');
       } catch (err) {
         console.error('[Frontend] Failed to send message:', err);
@@ -475,7 +498,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setIsGenerating(false);
       }
     },
-    [currentSession, currentBranch]
+    [currentSession, currentBranch, pendingReferences]
   );
 
   const retryMessage = useCallback(async () => {
@@ -544,6 +567,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [currentSession, conversationTree]
   );
 
+  const addTextReference = useCallback((reference: TextReference) => {
+    setPendingReferences((prev) => [...prev, reference]);
+  }, []);
+
+  const removeTextReference = useCallback((index: number) => {
+    setPendingReferences((prev) => prev.filter((_, i) => i !== index));
+  }, []);
+
+  const clearTextReferences = useCallback(() => {
+    setPendingReferences([]);
+  }, []);
+
   const clearError = useCallback(() => {
     setError(null);
   }, []);
@@ -557,6 +592,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     messages,
     conversationTree,
     isGenerating,
+    pendingReferences,
     loadSessions,
     createNewSession,
     selectSession,
@@ -571,6 +607,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     sendMessage,
     retryMessage,
     stopGeneration,
+    addTextReference,
+    removeTextReference,
+    clearTextReferences,
     loadConversationTree,
     createBranch,
     switchBranch,
