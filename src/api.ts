@@ -82,6 +82,14 @@ export async function loadFileFromDisk(path: string): Promise<string> {
   return await invoke("load_file_from_disk", { path });
 }
 
+export async function syncFileFromDisk(
+  sessionId: string,
+  fileId: string,
+  filePath: string
+): Promise<void> {
+  return await invoke("sync_file_from_disk", { sessionId, fileId, filePath });
+}
+
 export async function setPrimaryFile(
   sessionId: string,
   fileId: string
@@ -187,6 +195,10 @@ export async function saveFileDialog(
   filters?: FileFilter[]
 ): Promise<string | null> {
   return await invoke("save_file_dialog", { title, defaultName, filters: filters || [] });
+}
+
+export async function startFileWatcher(workspacePath: string): Promise<void> {
+  return await invoke("start_file_watcher", { workspacePath });
 }
 
 // Event Listeners

@@ -69,9 +69,8 @@ export interface CLIErrorEvent {
 }
 
 export interface FileToolCallEvent {
-  message_id: string;
-  file_id: string;
-  operation: "read" | "write";
+  path: string;
+  kind: "created" | "modified" | "deleted";
 }
 
 // File filter for dialogs

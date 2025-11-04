@@ -2,6 +2,7 @@ mod cli;
 mod commands;
 mod models;
 mod storage;
+mod watcher;
 
 use commands::AppState;
 use std::sync::Arc;
@@ -18,10 +19,12 @@ pub fn run() {
                 .expect("Failed to initialize storage");
 
             let cli_manager = Arc::new(Mutex::new(cli::CliManager::new(app.handle().clone())));
+            let file_watcher = Arc::new(Mutex::new(None));
 
             app.manage(AppState {
                 storage,
                 cli_manager,
+                file_watcher,
             });
 
             Ok(())
@@ -42,6 +45,7 @@ pub fn run() {
             commands::update_file_content,
             commands::save_file_to_disk,
             commands::load_file_from_disk,
+            commands::sync_file_from_disk,
             commands::set_primary_file,
             commands::reorder_files,
             // Message commands
@@ -60,6 +64,7 @@ pub fn run() {
             commands::get_app_data_path,
             commands::open_file_dialog,
             commands::save_file_dialog,
+            commands::start_file_watcher,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

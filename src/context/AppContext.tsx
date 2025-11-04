@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import type { Session, File, Message, Branch, ConversationTree } from "../types";
 import * as api from "../api";
+import { toast } from "sonner";
 
 interface AppContextType {
   // State
@@ -60,6 +61,93 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     loadSessions();
   }, []);
+
+  // File tool call event handler - must be defined before useEffect
+  const handleFileToolCall = useCallback(async (event: { path: string; kind: string }) => {
+    console.log('[Frontend] Received file_tool_call event:', event);
+
+    if (!currentSession) {
+      console.log('[Frontend] No current session, ignoring file change');
+      return;
+    }
+
+    // Handle file changes based on kind
+    if (event.kind === 'modified' || event.kind === 'created') {
+      console.log(`[Frontend] File ${event.kind}: ${event.path}`);
+
+      // Find the file in the current session's files - use exact relative path matching
+      const matchingFile = files.find(f => {
+        if (!f.path || !currentSession.workspace_path) return false;
+
+        // Extract relative path from full path
+        const relativePath = f.path.replace(currentSession.workspace_path + '/', '');
+        return relativePath === event.path;
+      });
+
+      if (matchingFile) {
+        console.log(`[Frontend] Syncing file ${matchingFile.id} from disk`);
+        try {
+          // Get the full path to the file (workspace_path + relative path)
+          const fullPath = `${currentSession.workspace_path}/${event.path}`;
+          await api.syncFileFromDisk(currentSession.id, matchingFile.id, fullPath);
+
+          // Reload files to get updated content
+          const updatedFiles = await api.getSessionFiles(currentSession.id);
+          setFiles(updatedFiles);
+
+          // If this is the currently open file, update currentFile state
+          setCurrentFile(prevFile => {
+            if (prevFile && prevFile.id === matchingFile.id) {
+              const updatedFile = updatedFiles.find(f => f.id === matchingFile.id);
+              if (updatedFile) {
+                // Extract filename from path for toast notification
+                const fileName = event.path.split('/').pop() || event.path;
+                toast.success(`${fileName} was updated`);
+                return updatedFile;
+              }
+            }
+            return prevFile;
+          });
+
+          console.log('[Frontend] ✓ File synced successfully');
+        } catch (err) {
+          console.error('[Frontend] Failed to sync file:', err);
+          toast.error(`Failed to reload ${event.path}`);
+        }
+      } else {
+        console.log(`[Frontend] File ${event.path} not found in session files`);
+        console.log('[Frontend] Current files:', files.map(f => ({ id: f.id, path: f.path })));
+      }
+    } else if (event.kind === 'deleted') {
+      console.log(`[Frontend] File deleted: ${event.path}`);
+
+      // Find the deleted file using exact relative path
+      const deletedFile = files.find(f => {
+        if (!f.path || !currentSession.workspace_path) return false;
+        const relativePath = f.path.replace(currentSession.workspace_path + '/', '');
+        return relativePath === event.path;
+      });
+
+      if (deletedFile) {
+        // Remove file from session
+        setFiles(prevFiles => prevFiles.filter(f => f.id !== deletedFile.id));
+
+        // If it was the current file, clear or switch to another file
+        setCurrentFile(prevFile => {
+          if (prevFile && prevFile.id === deletedFile.id) {
+            const fileName = event.path.split('/').pop() || event.path;
+            toast.warning(`${fileName} was deleted`);
+            // Switch to the first available file
+            const remainingFiles = files.filter(f => f.id !== deletedFile.id);
+            return remainingFiles[0] || null;
+          }
+          return prevFile;
+        });
+
+        console.log('[Frontend] ✓ File removed from session');
+      }
+    }
+  }, [files, currentSession]);
 
   // Set up event listeners
   useEffect(() => {
@@ -168,9 +256,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unlistenFunctions.push(unlistenCLIError);
       console.log('[Frontend] ✓ cli_error listener set up');
 
-      const unlistenToolCall = await api.onFileToolCall((event) => {
-        console.log('[Frontend] Received file_tool_call event:', event);
-      });
+      const unlistenToolCall = await api.onFileToolCall(handleFileToolCall);
       if (isCleanedUp) {
         unlistenToolCall();
         return;
@@ -188,7 +274,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unlistenFunctions.forEach(fn => fn());
       console.log('[Frontend] Cleaned up event listeners');
     };
-  }, [currentSession]);
+  }, [currentSession, handleFileToolCall]);
 
   const loadSessions = useCallback(async () => {
     try {
@@ -196,43 +282,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSessions(sessionList);
     } catch (err) {
       setError(`Failed to load sessions: ${err}`);
-    }
-  }, []);
-
-  const createNewSession = useCallback(async () => {
-    try {
-      console.log('Creating new session...');
-      const session = await api.createSession();
-      console.log('Session created:', session);
-      setSessions((prev) => [...prev, session]);
-
-      // Load session details inline to avoid dependency issues
-      try {
-        console.log('Selecting session:', session.id);
-        const fullSession = await api.getSession(session.id);
-        console.log('Session loaded:', fullSession);
-        setCurrentSession(fullSession);
-
-        const sessionFiles = await api.getSessionFiles(session.id);
-        console.log('Files loaded:', sessionFiles);
-        setFiles(sessionFiles);
-        setCurrentFile(sessionFiles.find((f) => f.is_primary) || sessionFiles[0] || null);
-
-        const branchMessages = await api.getBranchMessages(fullSession.current_branch_id);
-        console.log('Messages loaded:', branchMessages);
-        setMessages(branchMessages);
-
-        const tree = await api.getConversationTree(session.id);
-        console.log('Tree loaded:', tree);
-        setConversationTree(tree);
-        setCurrentBranch(tree.branches.find((b) => b.id === fullSession.current_branch_id) || null);
-      } catch (err) {
-        console.error('Failed to load session details:', err);
-        setError(`Failed to load session details: ${err}`);
-      }
-    } catch (err) {
-      console.error('Failed to create session:', err);
-      setError(`Failed to create session: ${err}`);
     }
   }, []);
 
@@ -256,11 +305,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       console.log('Tree loaded:', tree);
       setConversationTree(tree);
       setCurrentBranch(tree.branches.find((b) => b.id === session.current_branch_id) || null);
+
+      // Initialize file watcher for the workspace
+      if (session.workspace_path) {
+        console.log('[FileWatcher] Initializing file watcher for workspace:', session.workspace_path);
+        try {
+          await api.startFileWatcher(session.workspace_path);
+          console.log('[FileWatcher] ✓ File watcher initialized');
+        } catch (err) {
+          console.error('[FileWatcher] Failed to initialize file watcher:', err);
+          // Non-fatal, just log the error
+        }
+      }
     } catch (err) {
       console.error('Failed to load session:', err);
       setError(`Failed to load session: ${err}`);
     }
   }, []);
+
+  const createNewSession = useCallback(async () => {
+    try {
+      console.log('Creating new session...');
+      const session = await api.createSession();
+      console.log('Session created:', session);
+      setSessions((prev) => [...prev, session]);
+
+      // Use selectSession to load session details and initialize file watcher
+      await selectSession(session.id);
+    } catch (err) {
+      console.error('Failed to create session:', err);
+      setError(`Failed to create session: ${err}`);
+    }
+  }, [selectSession]);
 
   const deleteCurrentSession = useCallback(async () => {
     if (!currentSession) return;

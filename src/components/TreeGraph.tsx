@@ -104,7 +104,7 @@ export function TreeGraph({
 
             {/* Branch messages */}
             <div className="ml-4 space-y-1 border-l-2 border-border pl-4">
-              {branchMessages.map((message, idx) => (
+              {branchMessages.map((message) => (
                 <div
                   key={message.id}
                   className="group flex items-start gap-2 py-2 px-2 hover:bg-accent/30 rounded cursor-pointer"

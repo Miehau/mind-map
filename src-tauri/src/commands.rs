@@ -1,7 +1,9 @@
 use crate::cli::CliManager;
 use crate::models::{Branch, ConversationTree, File, FileReference, Message, Session, SessionData};
 use crate::storage::Storage;
+use crate::watcher::FileWatcher;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::State;
 use tokio::sync::Mutex;
@@ -9,6 +11,7 @@ use tokio::sync::Mutex;
 pub struct AppState {
     pub storage: Storage,
     pub cli_manager: Arc<Mutex<CliManager>>,
+    pub file_watcher: Arc<Mutex<Option<FileWatcher>>>,
 }
 
 // Session Commands
@@ -241,6 +244,24 @@ pub async fn save_file_to_disk(
 #[tauri::command]
 pub async fn load_file_from_disk(path: String) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(|e| format!("IOError: Failed to read file: {}", e))
+}
+
+#[tauri::command]
+pub async fn sync_file_from_disk(
+    session_id: String,
+    file_id: String,
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    // Read file content from disk
+    let content = std::fs::read_to_string(&file_path)
+        .map_err(|e| format!("Failed to read file from disk: {}", e))?;
+
+    // Update the file content in storage
+    state
+        .storage
+        .update_file_content(&session_id, &file_id, content)
+        .map_err(|e| format!("Failed to update file content: {}", e))
 }
 
 #[tauri::command]
@@ -704,4 +725,36 @@ pub async fn save_file_dialog(
         });
 
     Ok(file_path)
+}
+
+#[tauri::command]
+pub async fn start_file_watcher(
+    workspace_path: String,
+    state: State<'_, AppState>,
+    app_handle: tauri::AppHandle,
+) -> Result<(), String> {
+    println!("[FileWatcher] Starting file watcher for: {}", workspace_path);
+
+    // Stop any existing watcher first
+    {
+        let mut watcher_guard = state.file_watcher.lock().await;
+        if watcher_guard.is_some() {
+            println!("[FileWatcher] Stopping existing watcher");
+            *watcher_guard = None;
+        }
+    }
+
+    // Create new watcher
+    match FileWatcher::new(app_handle.clone(), PathBuf::from(&workspace_path)) {
+        Ok(watcher) => {
+            let mut watcher_guard = state.file_watcher.lock().await;
+            *watcher_guard = Some(watcher);
+            println!("[FileWatcher] ✓ File watcher started successfully");
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("[FileWatcher] ✗ Failed to start file watcher: {}", e);
+            Err(format!("Failed to start file watcher: {}", e))
+        }
+    }
 }

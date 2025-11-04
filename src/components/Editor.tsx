@@ -1,27 +1,82 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useApp } from "../context/AppContext";
 import { Textarea } from "./ui/textarea";
 import { Button } from "./ui/button";
-import { Save } from "lucide-react";
+import { Save, Check, Loader2 } from "lucide-react";
 import { saveFileDialog } from "../api";
 import { TextSelection } from "./TextSelection";
 
 export function Editor() {
   const { currentFile, updateCurrentFileContent, saveCurrentFile, sendMessage, currentSession } = useApp();
   const [selectedTextForChat, setSelectedTextForChat] = useState<string | null>(null);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const saveTimeoutRef = useRef<number | null>(null);
+
+  // Auto-save with 1 second debounce
+  useEffect(() => {
+    // Skip auto-save for untitled files (no path)
+    if (!currentFile || !currentFile.path) {
+      return;
+    }
+
+    // Clear previous timeout
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+    }
+
+    // Set status to idle when content changes
+    setSaveStatus('idle');
+
+    // Set new timeout for auto-save
+    saveTimeoutRef.current = setTimeout(async () => {
+      setSaveStatus('saving');
+      try {
+        await saveCurrentFile();
+        setSaveStatus('saved');
+        // Reset to idle after 2 seconds
+        setTimeout(() => setSaveStatus('idle'), 2000);
+      } catch (error) {
+        console.error('Auto-save failed:', error);
+        setSaveStatus('idle');
+      }
+    }, 1000);
+
+    // Cleanup timeout on unmount or when dependencies change
+    return () => {
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+      }
+    };
+  }, [currentFile?.content, currentFile?.path, saveCurrentFile]);
 
   const handleSave = async () => {
     if (!currentFile) return;
 
-    if (currentFile.path) {
-      await saveCurrentFile();
-      alert("File saved!");
-    } else {
-      const path = await saveFileDialog("Save File", "untitled.md");
-      if (path) {
-        await saveCurrentFile(path);
-        alert("File saved!");
+    // Cancel auto-save timeout if manual save is triggered
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+    }
+
+    setSaveStatus('saving');
+    try {
+      if (currentFile.path) {
+        await saveCurrentFile();
+        setSaveStatus('saved');
+        setTimeout(() => setSaveStatus('idle'), 2000);
+      } else {
+        const path = await saveFileDialog("Save File", "untitled.md");
+        if (path) {
+          await saveCurrentFile(path);
+          setSaveStatus('saved');
+          setTimeout(() => setSaveStatus('idle'), 2000);
+        } else {
+          setSaveStatus('idle');
+        }
       }
+    } catch (error) {
+      console.error('Save failed:', error);
+      alert('Failed to save file');
+      setSaveStatus('idle');
     }
   };
 
@@ -59,10 +114,28 @@ export function Editor() {
             ? currentFile.path.split("/").pop()
             : `Untitled ${currentFile.id.slice(0, 6)}`}
         </div>
-        <Button variant="ghost" size="sm" onClick={handleSave}>
-          <Save className="h-4 w-4 mr-2" />
-          Save
-        </Button>
+        <div className="flex items-center gap-2">
+          {currentFile.path && (
+            <div className="text-xs text-muted-foreground flex items-center gap-1">
+              {saveStatus === 'saving' && (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>Saving...</span>
+                </>
+              )}
+              {saveStatus === 'saved' && (
+                <>
+                  <Check className="h-3 w-3 text-green-600" />
+                  <span>Saved</span>
+                </>
+              )}
+            </div>
+          )}
+          <Button variant="ghost" size="sm" onClick={handleSave}>
+            <Save className="h-4 w-4 mr-2" />
+            Save
+          </Button>
+        </div>
       </div>
       <div className="flex-1 overflow-hidden">
         <Textarea

@@ -110,7 +110,9 @@ impl CliManager {
 
         // Build command
         let mut cmd = Command::new("claude");
-        cmd.stdin(std::process::Stdio::piped())
+        cmd.arg("--permission-mode")
+            .arg("acceptEdits")
+            .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
 
