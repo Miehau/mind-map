@@ -16,7 +16,35 @@ pub struct AppState {
 #[tauri::command]
 pub async fn create_session(state: State<'_, AppState>) -> Result<Session, String> {
     let session_id = uuid::Uuid::new_v4().to_string();
-    let data = SessionData::new(session_id);
+    let mut data = SessionData::new(session_id.clone());
+
+    // Create workspace directory
+    let app_data_path = std::path::PathBuf::from(state.storage.get_app_data_path());
+    let workspace_path = app_data_path.join("workspaces").join(&session_id);
+
+    std::fs::create_dir_all(&workspace_path)
+        .map_err(|e| format!("Failed to create workspace directory: {}", e))?;
+
+    // Create document.md file
+    let document_path = workspace_path.join("document.md");
+    std::fs::write(&document_path, "")
+        .map_err(|e| format!("Failed to create document.md: {}", e))?;
+
+    // Create File struct for document.md
+    let file_id = uuid::Uuid::new_v4().to_string();
+    let file = File {
+        id: file_id.clone(),
+        session_id: session_id.clone(),
+        path: Some(document_path.to_string_lossy().to_string()),
+        content: String::new(),
+        is_primary: true,
+        order: 0,
+    };
+
+    // Add file to session data
+    data.files.push(file);
+    data.session.primary_file_id = Some(file_id);
+    data.session.workspace_path = Some(workspace_path.to_string_lossy().to_string());
 
     state
         .storage

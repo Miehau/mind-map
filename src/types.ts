@@ -6,6 +6,7 @@ export interface Session {
   updated_at: number;            // Unix timestamp
   primary_file_id: string | null; // ID of primary file
   current_branch_id: string;     // Currently active branch
+  workspace_path: string | null; // Permanent workspace directory path
 }
 
 export interface File {

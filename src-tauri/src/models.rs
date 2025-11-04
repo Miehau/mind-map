@@ -10,6 +10,7 @@ pub struct Session {
     pub current_branch_id: String,
     #[serde(default)]
     pub is_archived: bool,
+    pub workspace_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,6 +79,7 @@ impl SessionData {
             primary_file_id: None,
             current_branch_id: initial_branch_id.clone(),
             is_archived: false,
+            workspace_path: None,
         };
 
         let initial_branch = Branch {

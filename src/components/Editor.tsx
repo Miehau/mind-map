@@ -68,7 +68,7 @@ export function Editor() {
         <Textarea
           value={currentFile.content}
           onChange={(e) => updateCurrentFileContent(e.target.value)}
-          className="h-full w-full resize-none border-0 rounded-none focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm"
+          className="h-full w-full resize-none border-0 rounded-none focus-visible:ring-0 focus-visible:ring-offset-0 font-mono text-sm text-foreground"
           placeholder="Start typing..."
         />
       </div>

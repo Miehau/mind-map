@@ -17,7 +17,10 @@ export function ChatInput() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && e.ctrlKey) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    } else if (e.key === "Enter" && e.metaKey) {
       e.preventDefault();
       handleSend();
     }
@@ -36,15 +39,15 @@ export function ChatInput() {
           onKeyDown={handleKeyDown}
           placeholder={
             currentSession
-              ? "Type your message... (Ctrl+Enter to send)"
+              ? "Type your message... (Enter to send, Shift+Enter for new line)"
               : "Please create or select a session first"
           }
-          className="min-h-[100px] resize-none"
+          className="min-h-[100px] resize-none text-foreground"
           disabled={!currentSession || isGenerating}
         />
         <div className="flex justify-between items-center">
           <div className="text-xs text-muted-foreground">
-            Ctrl+Enter to send
+            Enter or ⌘Enter to send
           </div>
           <div className="flex gap-2">
             {isGenerating ? (
