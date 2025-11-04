@@ -8,7 +8,12 @@ interface MessageItemProps {
 }
 
 export function MessageItem({ message }: MessageItemProps) {
-  const { createBranch, files } = useApp();
+  const { createBranch, files, conversationTree } = useApp();
+
+  // Count child branches
+  const childBranchCount = conversationTree?.branches.filter(
+    (branch) => branch.parent_message_id === message.id
+  ).length || 0;
 
   const formatTime = (timestamp: number) => {
     return new Date(timestamp).toLocaleTimeString();
@@ -26,6 +31,23 @@ export function MessageItem({ message }: MessageItemProps) {
     ) {
       createBranch(message.id);
     }
+  };
+
+  const handleViewBranches = () => {
+    // Switch to the tree tab in the left panel
+    // Find and click the "Tree" tab button
+    const treeTab = document.querySelector('[data-state="inactive"][value="tree"]') as HTMLElement;
+    if (treeTab) {
+      treeTab.click();
+    }
+
+    // Scroll to this message in the tree (it will be highlighted as a branch point)
+    setTimeout(() => {
+      const treeElement = document.querySelector('[data-message-id="' + message.id + '"]');
+      if (treeElement) {
+        treeElement.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }, 100);
   };
 
   return (
@@ -51,6 +73,16 @@ export function MessageItem({ message }: MessageItemProps) {
           <span className="text-xs text-muted-foreground">
             {formatTime(message.timestamp)}
           </span>
+          {childBranchCount > 0 && (
+            <button
+              onClick={handleViewBranches}
+              className="flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary text-xs font-medium transition-colors"
+              title={`View ${childBranchCount} branch${childBranchCount > 1 ? 'es' : ''}`}
+            >
+              <GitBranch className="h-3 w-3" />
+              <span>{childBranchCount}</span>
+            </button>
+          )}
         </div>
         <div className="flex gap-1">
           <Button variant="ghost" size="icon" className="h-6 w-6" onClick={handleCopy}>

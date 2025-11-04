@@ -50,6 +50,8 @@ pub struct Branch {
     pub parent_message_id: Option<String>,
     pub created_at: i64,
     pub file_states: HashMap<String, String>, // file_id -> content
+    #[serde(default)]
+    pub description: Option<String>, // AI-generated short description
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,6 +90,7 @@ impl SessionData {
             parent_message_id: None,
             created_at: now,
             file_states: HashMap::new(),
+            description: Some("Main conversation".to_string()),
         };
 
         Self {

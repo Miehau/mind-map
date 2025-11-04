@@ -1,6 +1,5 @@
 import { useApp } from "../context/AppContext";
-import { ScrollArea } from "./ui/scroll-area";
-import { TreeGraph } from "./TreeGraph";
+import { TreeGraphFlow } from "./TreeGraphFlow";
 import type { Message } from "../types";
 
 export function ConversationTree() {
@@ -47,12 +46,12 @@ export function ConversationTree() {
   };
 
   return (
-    <ScrollArea className="h-full">
-      <div className="py-2">
-        <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b">
-          Conversation Tree
-        </div>
-        <TreeGraph
+    <div className="h-full flex flex-col">
+      <div className="px-4 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide border-b flex-shrink-0">
+        Conversation Tree
+      </div>
+      <div className="flex-1">
+        <TreeGraphFlow
           branches={conversationTree.branches}
           messages={conversationTree.messages}
           currentBranchId={currentBranch?.id || ""}
@@ -61,6 +60,6 @@ export function ConversationTree() {
           onCreateBranch={createBranch}
         />
       </div>
-    </ScrollArea>
+    </div>
   );
 }

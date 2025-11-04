@@ -50,6 +50,7 @@ export interface Branch {
   parent_message_id: string | null; // Message where branch started
   created_at: number;            // Unix timestamp
   file_states: Record<string, string>; // file_id -> content snapshot
+  description?: string;          // AI-generated short description
 }
 
 export interface ConversationTree {

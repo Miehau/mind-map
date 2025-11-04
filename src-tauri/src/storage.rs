@@ -3,6 +3,7 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::path::PathBuf;
 
+#[derive(Clone)]
 pub struct Storage {
     base_path: PathBuf,
 }

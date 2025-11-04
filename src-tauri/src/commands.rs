@@ -14,6 +14,98 @@ pub struct AppState {
     pub file_watcher: Arc<Mutex<Option<FileWatcher>>>,
 }
 
+// Helper function to generate branch descriptions using Claude Haiku
+async fn generate_branch_description(
+    storage: Storage,
+    session_id: String,
+    branch_id: String,
+    parent_message_id: String,
+) -> Result<(), String> {
+    println!("[BranchDescription] Generating description for branch {}", branch_id);
+
+    // Get the parent message to use as context
+    let messages = storage
+        .get_branch_messages(&session_id, &branch_id)
+        .map_err(|e| format!("Failed to get branch messages: {}", e))?;
+
+    let parent_message = messages
+        .iter()
+        .find(|m| m.id == parent_message_id)
+        .ok_or_else(|| "Parent message not found".to_string())?;
+
+    // Truncate message content to avoid token limits (max 200 chars)
+    let content_preview: String = parent_message
+        .content
+        .chars()
+        .take(200)
+        .collect();
+
+    let prompt = format!(
+        "Summarize this conversation message in 5-8 words (no quotes, no punctuation at end): {}",
+        content_preview
+    );
+
+    // Spawn Claude CLI with Haiku model
+    let mut child = tokio::process::Command::new("claude")
+        .arg("--model")
+        .arg("claude-haiku-4-5")
+        .arg("--permission-mode")
+        .arg("acceptEdits")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to spawn claude CLI: {}", e))?;
+
+    // Write prompt to stdin
+    if let Some(mut stdin) = child.stdin.take() {
+        use tokio::io::AsyncWriteExt;
+        stdin
+            .write_all(prompt.as_bytes())
+            .await
+            .map_err(|e| format!("Failed to write to stdin: {}", e))?;
+        stdin
+            .write_all(b"\n")
+            .await
+            .map_err(|e| format!("Failed to write newline: {}", e))?;
+        drop(stdin); // Close stdin
+    }
+
+    // Read the response from stdout
+    let output = child
+        .wait_with_output()
+        .await
+        .map_err(|e| format!("Failed to wait for CLI: {}", e))?;
+
+    let description = String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .to_string();
+
+    // Limit to 100 characters max
+    let description = if description.len() > 100 {
+        description.chars().take(100).collect::<String>() + "..."
+    } else {
+        description
+    };
+
+    println!("[BranchDescription] Generated: \"{}\"", description);
+
+    // Update the branch with the description
+    let mut data = storage
+        .load_session(&session_id)
+        .map_err(|e| format!("Failed to load session: {}", e))?;
+
+    if let Some(branch) = data.branches.iter_mut().find(|b| b.id == branch_id) {
+        branch.description = Some(description);
+        storage
+            .save_session(&data)
+            .map_err(|e| format!("Failed to save branch description: {}", e))?;
+        println!("[BranchDescription] ✓ Description saved successfully");
+    }
+
+    Ok(())
+}
+
 // Session Commands
 
 #[tauri::command]
@@ -577,9 +669,10 @@ pub async fn create_branch(
     let branch = Branch {
         id: branch_id.clone(),
         session_id: session_id.clone(),
-        parent_message_id: Some(parent_message_id),
+        parent_message_id: Some(parent_message_id.clone()),
         created_at: now,
         file_states,
+        description: None, // Will be generated in background
     };
 
     state
@@ -592,6 +685,25 @@ pub async fn create_branch(
         .storage
         .update_session_current_branch(&session_id, &branch_id)
         .map_err(|e| format!("Failed to update current branch: {}", e))?;
+
+    // Generate branch description in background
+    let storage = state.storage.clone();
+    let session_id_clone = session_id.clone();
+    let branch_id_clone = branch_id.clone();
+    let parent_message_id_clone = parent_message_id.clone();
+
+    tokio::spawn(async move {
+        if let Err(e) = generate_branch_description(
+            storage,
+            session_id_clone,
+            branch_id_clone,
+            parent_message_id_clone,
+        )
+        .await
+        {
+            eprintln!("[BranchDescription] Failed to generate description: {}", e);
+        }
+    });
 
     Ok(branch)
 }

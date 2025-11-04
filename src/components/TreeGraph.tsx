@@ -70,7 +70,7 @@ export function TreeGraph({
               <GitBranch className="h-4 w-4" />
               <div className="flex-1">
                 <div className="text-sm font-medium">
-                  Branch {branch.id.slice(0, 6)}
+                  {branch.description || `Branch ${branch.id.slice(0, 6)}`}
                   {isCurrentBranch && (
                     <span className="ml-2 text-xs text-primary">(current)</span>
                   )}
